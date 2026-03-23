@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads 投稿管理</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f9f9f7; color: #1a1a1a; padding: 1.5rem; max-width: 800px; margin: 0 auto; }
+.header { padding: 1.5rem 0 1rem; border-bottom: 0.5px solid #e0e0db; margin-bottom: 1rem; }
+.header h2 { font-size: 18px; font-weight: 500; }
+.header p { font-size: 13px; color: #666; margin-top: 4px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1.25rem; }
+.stat { background: #f1efe8; border-radius: 8px; padding: 12px 16px; }
+.stat-label { font-size: 12px; color: #666; margin-bottom: 4px; }
+.stat-value { font-size: 22px; font-weight: 500; }
+.stat-value.success { color: #0f6e56; }
+.post-card { background: #fff; border: 0.5px solid #e0e0db; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 10px; transition: border-color 0.15s; }
+.post-card.posted { border-color: #5dcaa5; background: #e1f5ee; }
+.post-header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.checkbox-wrap { display: flex; align-items: center; padding-top: 2px; }
+.checkbox-wrap input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; accent-color: #0f6e56; }
+.post-meta { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.post-no { font-size: 12px; font-weight: 500; color: #888; min-width: 28px; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; }
+.badge-sp { background: #e8d5f5; color: #3c3489; }
+.badge-st { background: #d5e8f5; color: #0c447c; }
+.badge-ta { background: #f5e8d5; color: #633806; }
+.badge-su { background: #d5f5e8; color: #085041; }
+.badge-fmt { background: #f1efe8; color: #666; }
+.posted-date { font-size: 11px; color: #0f6e56; margin-left: auto; }
+.post-body { font-size: 13px; color: #1a1a1a; line-height: 1.75; white-space: pre-wrap; padding: 10px 12px; background: #f9f9f7; border-radius: 8px; margin-bottom: 10px; max-height: 120px; overflow: hidden; transition: max-height 0.2s; }
+.post-body.expanded { max-height: 600px; }
+.post-footer { display: flex; gap: 8px; }
+.btn { font-size: 12px; padding: 5px 14px; border-radius: 8px; border: 0.5px solid #ccc; background: transparent; color: #1a1a1a; cursor: pointer; transition: background 0.1s; }
+.btn:hover { background: #f1efe8; }
+.btn:active { transform: scale(0.98); }
+.btn-copy.copied { color: #0f6e56; border-color: #5dcaa5; }
+.btn-expand { color: #888; }
+.filter-bar { display: flex; gap: 8px; margin-bottom: 1rem; flex-wrap: wrap; }
+.filter-btn { font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 0.5px solid #ccc; background: transparent; color: #888; cursor: pointer; }
+.filter-btn.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h2>Threads 投稿管理</h2>
+  <p>コピーして投稿 → チェックで投稿済みに記録</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">総投稿数</div><div class="stat-value" id="total">10</div></div>
+  <div class="stat"><div class="stat-label">投稿済み</div><div class="stat-value success" id="posted-count">0</div></div>
+  <div class="stat"><div class="stat-label">未投稿</div><div class="stat-value" id="remaining-count">10</div></div>
+</div>
+
+<div class="filter-bar">
+  <button class="filter-btn active" onclick="filterPosts('all', event)">すべて</button>
+  <button class="filter-btn" onclick="filterPosts('unposted', event)">未投稿のみ</button>
+  <button class="filter-btn" onclick="filterPosts('posted', event)">投稿済みのみ</button>
+</div>
+
+<div id="posts-container"></div>
+
+<script>
+const posts = [
+  { id:1, genre:"スピリチュアル", fmt:"共感→希望", text:"今日この投稿を見たのは、偶然じゃないと思う。\n\n何かを変えたいのに、動けない。\n正解がわからなくて、止まってる。\n\nそういう時期って、実は「次のステージの直前」なんです。\n\n止まってることを責めなくていい。\nあなたは今、準備をしているから。" },
+  { id:2, genre:"星座", fmt:"言い切り系", text:"正直に言います。\n\n2026年、特に春以降に流れが大きく変わる星座が3つあります。\n\n・おうし座\n・さそり座\n・うお座\n\nこの3つに入ってる人、今年の春以降は手を抜かないでください。\nチャンスが来る速度が、他の星座と全然違う。\n\nあなたは何座ですか？" },
+  { id:3, genre:"タロット", fmt:"コメント誘導", text:"直感で選んでください。\n\n🌙 月のカード\n☀️ 太陽のカード\n⭐ 星のカード\n\nどれが気になりましたか？\n\n選んだカードに、今のあなたへのメッセージがあります。\nコメントで教えてくれたら、読みます。" },
+  { id:4, genre:"数秘術", fmt:"フック強め", text:"生年月日に、全部書いてあった。\n\n数秘術って知ってますか？\n\n生まれた日付を足し算していくと、\nあなたの「人生のテーマ」を表す数字が出てくる。\n\n計算方法：生年月日の数字を全部足して、1桁になるまで繰り返す。\n\n例）1995年3月15日生まれ\n1+9+9+5+3+1+5＝33 → 3+3＝6\n\nあなたは何番でしたか？" },
+  { id:5, genre:"スピリチュアル", fmt:"共感→希望", text:"「なんか最近うまくいかない」\n\nそう感じてる人に伝えたいことがあって。\n\nうまくいかない時期って、\n実は「いらないものを手放してる時期」なんです。\n\n人間関係、環境、思い込み。\n\n剥がれ落ちてるように見えて、\n本当は軽くなってる。\n\nもう少しだけ、信じてみてください。" },
+  { id:6, genre:"星座", fmt:"毒のある切り口", text:"言いにくいけど、言います。\n\n諦めが早すぎる星座、ランキング。\n\n3位：ふたご座（飽きやすい）\n2位：いて座（次が見えると即乗り換え）\n1位：うお座（傷つく前に撤退する）\n\nでもこれ、全員「繊細すぎる」が原因なんですよね。\n\n諦めの速さと繊細さは、たぶんセットです。" },
+  { id:7, genre:"タロット", fmt:"週次シリーズ", text:"今週のタロット、引きました。\n\n出たのは「女教皇」\n\nこのカードが出た週は、\n\n・動くより、待つ方が正解\n・直感を信じてください\n・誰かに相談するより、自分の内側に答えがある\n\n今週、焦って決断しようとしてる人。\n少しだけ待ってみて。" },
+  { id:8, genre:"数秘術", fmt:"保存推奨", text:"【2026年版】数字別・隠れた才能、まとめます。\n\n1番：リーダーシップ、開拓力\n2番：調和、サポート力\n3番：表現力、クリエイティブ\n4番：継続力、誠実さ\n5番：行動力、変化への適応\n6番：愛情深さ、責任感\n7番：探究心、直感力\n8番：決断力、実行力\n9番：包容力、大きなビジョン\n\n自分の数字、どうでしたか？\n（計算方法は前の投稿に書いてあります）\n\n保存しておくと、迷った時に使えます。" },
+  { id:9, genre:"スピリチュアル", fmt:"不安訴求", text:"突然ですが、伝えさせてください。\n\n今、人間関係に消耗してる人へ。\n\n「この人のために頑張らなきゃ」\n「嫌われたくないから合わせてる」\n\nそれ、優しさじゃなくて恐怖心かもしれない。\n\n本当に合う人は、あなたが無理をしなくても\n側にいてくれます。\n\n消耗してる関係は、そっと距離を置いていい。" },
+  { id:10, genre:"星座", fmt:"保存率狙い", text:"【2026年春〜夏】星座別にやるべきことを言います。\n\n牡羊座：新しい環境に飛び込む\n牡牛座：お金の使い方を見直す\n双子座：発信を始める\n蟹座：自分を守ることを優先する\n獅子座：目立つ場所に出る\n乙女座：手放す作業をする\n天秤座：決断を先延ばしにしない\n蠍座：信頼できる人を絞る\n射手座：学びに投資する\n山羊座：休むことを覚える\n水瓶座：変化を恐れない\n魚座：直感に従って動く\n\n保存して、春〜夏の指針にしてください。" },
+];
+
+const genreBadge = { "スピリチュアル": "badge-sp", "星座": "badge-st", "タロット": "badge-ta", "数秘術": "badge-su" };
+
+let state = {};
+try {
+  const saved = localStorage.getItem('threads_posts');
+  if (saved) state = JSON.parse(saved);
+} catch(e) {}
+posts.forEach(p => { if (!state[p.id]) state[p.id] = { posted: false, date: null, expanded: false }; });
+
+function save() {
+  try { localStorage.setItem('threads_posts', JSON.stringify(state)); } catch(e) {}
+}
+
+function formatDate(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return `${dt.getMonth()+1}/${dt.getDate()} 投稿済み`;
+}
+
+function updateStats() {
+  const postedCount = posts.filter(p => state[p.id].posted).length;
+  document.getElementById('posted-count').textContent = postedCount;
+  document.getElementById('remaining-count').textContent = posts.length - postedCount;
+}
+
+let currentFilter = 'all';
+function filterPosts(f, event) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  if (event && event.target) event.target.classList.add('active');
+  renderPosts();
+}
+
+function renderPosts() {
+  const container = document.getElementById('posts-container');
+  let filtered = posts;
+  if (currentFilter === 'posted') filtered = posts.filter(p => state[p.id].posted);
+  if (currentFilter === 'unposted') filtered = posts.filter(p => !state[p.id].posted);
+
+  container.innerHTML = filtered.map(p => {
+    const s = state[p.id];
+    const expanded = s.expanded;
+    return `<div class="post-card${s.posted ? ' posted' : ''}" id="card-${p.id}">
+      <div class="post-header">
+        <div class="checkbox-wrap">
+          <input type="checkbox" ${s.posted ? 'checked' : ''} onchange="togglePosted(${p.id}, this.checked)">
+        </div>
+        <div class="post-meta">
+          <span class="post-no">#${p.id}</span>
+          <span class="badge ${genreBadge[p.genre]}">${p.genre}</span>
+          <span class="badge badge-fmt">${p.fmt}</span>
+          ${s.posted ? `<span class="posted-date">${formatDate(s.date)}</span>` : ''}
+        </div>
+      </div>
+      <div class="post-body${expanded ? ' expanded' : ''}" id="body-${p.id}">${p.text}</div>
+      <div class="post-footer">
+        <button class="btn btn-copy" id="copy-${p.id}" onclick="copyPost(${p.id})">コピー</button>
+        <button class="btn btn-expand" onclick="toggleExpand(${p.id})">${expanded ? '折りたたむ' : '全文を見る'}</button>
+      </div>
+    </div>`;
+  }).join('');
+  updateStats();
+}
+
+function togglePosted(id, checked) {
+  state[id].posted = checked;
+  state[id].date = checked ? Date.now() : null;
+  save();
+  renderPosts();
+}
+
+function toggleExpand(id) {
+  state[id].expanded = !state[id].expanded;
+  save();
+  renderPosts();
+}
+
+function copyPost(id) {
+  const post = posts.find(p => p.id === id);
+  navigator.clipboard.writeText(post.text).then(() => {
+    const btn = document.getElementById('copy-' + id);
+    if (btn) { btn.textContent = 'コピーしました'; btn.classList.add('copied'); setTimeout(() => { btn.textContent = 'コピー'; btn.classList.remove('copied'); }, 2000); }
+  });
+}
+
+renderPosts();
+</script>
+</body>
+</html>

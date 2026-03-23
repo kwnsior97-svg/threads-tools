@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>占い×Threads 運用ダッシュボード</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f9f9f7; color: #1a1a1a; padding: 2rem; max-width: 860px; margin: 0 auto; }
+header { margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 0.5px solid #e0e0db; }
+header h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; }
+header p { font-size: 13px; color: #666; }
+.date { font-size: 12px; color: #999; margin-top: 4px; }
+
+.section-title { font-size: 12px; font-weight: 500; color: #999; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 12px; margin-top: 2rem; }
+
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.tool-card { background: #fff; border: 0.5px solid #e0e0db; border-radius: 12px; padding: 1.25rem; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; text-decoration: none; color: inherit; display: block; }
+.tool-card:hover { border-color: #aaa; }
+.tool-icon { font-size: 24px; margin-bottom: 10px; }
+.tool-name { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+.tool-desc { font-size: 12px; color: #666; line-height: 1.5; }
+.tool-badge { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 20px; margin-top: 8px; font-weight: 500; }
+.badge-active { background: #d5f5e8; color: #085041; }
+.badge-soon { background: #f1efe8; color: #888; }
+
+.progress-section { margin-top: 2rem; }
+.progress-card { background: #fff; border: 0.5px solid #e0e0db; border-radius: 12px; padding: 1.25rem; }
+.progress-title { font-size: 14px; font-weight: 500; margin-bottom: 1rem; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 0.5px solid #f1efe8; }
+.step:last-child { border-bottom: none; }
+.step-icon { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 500; flex-shrink: 0; margin-top: 1px; }
+.step-done { background: #d5f5e8; color: #085041; }
+.step-doing { background: #d5e8f5; color: #0c447c; }
+.step-todo { background: #f1efe8; color: #888; }
+.step-text { flex: 1; }
+.step-name { font-size: 13px; font-weight: 500; }
+.step-detail { font-size: 12px; color: #666; margin-top: 2px; }
+
+.memo-section { margin-top: 1.5rem; }
+.memo-box { background: #fff; border: 0.5px solid #e0e0db; border-radius: 12px; padding: 1.25rem; }
+.memo-box textarea { width: 100%; border: none; outline: none; font-size: 13px; font-family: inherit; color: #1a1a1a; background: transparent; resize: none; min-height: 80px; line-height: 1.7; }
+.memo-saved { font-size: 11px; color: #0f6e56; margin-top: 4px; display: none; }
+
+footer { margin-top: 2rem; padding-top: 1rem; border-top: 0.5px solid #e0e0db; font-size: 12px; color: #999; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>占い×Threads 運用ダッシュボード</h1>
+  <p>ツールの起動・進捗管理・メモを一元管理</p>
+  <div class="date" id="today"></div>
+</header>
+
+<div class="section-title">ツール</div>
+<div class="tool-grid">
+  <a class="tool-card" href="threads_post_manager.html">
+    <div class="tool-icon">📋</div>
+    <div class="tool-name">投稿管理</div>
+    <div class="tool-desc">10本の初期投稿をコピー・投稿済み管理。チェックすると投稿日が記録される。</div>
+    <span class="tool-badge badge-active">使用中</span>
+  </a>
+  <a class="tool-card" href="threads_reply_generator.html">
+    <div class="tool-icon">💬</div>
+    <div class="tool-name">コメント返信生成</div>
+    <div class="tool-desc">届いたコメントを入力するとAIが3パターンの返信を生成。ジャンル・トーン選択可。</div>
+    <span class="tool-badge badge-active">使用中</span>
+  </a>
+  <div class="tool-card" style="opacity:0.5; cursor:default;">
+    <div class="tool-icon">🤖</div>
+    <div class="tool-name">自動運用エージェント</div>
+    <div class="tool-desc">6エージェント構成の完全自動投稿システム。Claude Codeで実装予定。</div>
+    <span class="tool-badge badge-soon">実装予定</span>
+  </div>
+  <div class="tool-card" style="opacity:0.5; cursor:default;">
+    <div class="tool-icon">📊</div>
+    <div class="tool-name">パフォーマンス分析</div>
+    <div class="tool-desc">投稿ごとのいいね・閲覧数を記録・分析。改善サイクルを回すためのツール。</div>
+    <span class="tool-badge badge-soon">実装予定</span>
+  </div>
+</div>
+
+<div class="progress-section">
+  <div class="section-title">進捗</div>
+  <div class="progress-card">
+    <div class="progress-title">プロジェクト全体の進捗</div>
+    <div class="step">
+      <div class="step-icon step-done">✓</div>
+      <div class="step-text"><div class="step-name">Threads API トークン取得</div><div class="step-detail">長期トークン（60日）取得済み</div></div>
+    </div>
+    <div class="step">
+      <div class="step-icon step-done">✓</div>
+      <div class="step-text"><div class="step-name">ASP登録・案件提携申請</div><div class="step-detail">A8.net 3件承認済み・afb審査中</div></div>
+    </div>
+    <div class="step">
+      <div class="step-icon step-doing">→</div>
+      <div class="step-text"><div class="step-name">初期投稿10本を手動投稿</div><div class="step-detail">afb審査通過のためのコンテンツ蓄積</div></div>
+    </div>
+    <div class="step">
+      <div class="step-icon step-todo">4</div>
+      <div class="step-text"><div class="step-name">ナレッジファイル設計</div><div class="step-detail">6エージェント用の設定書を作成</div></div>
+    </div>
+    <div class="step">
+      <div class="step-icon step-todo">5</div>
+      <div class="step-text"><div class="step-name">Claude Code で実装</div><div class="step-detail">ポスター→フェッチャー→ライター→全エージェント</div></div>
+    </div>
+    <div class="step">
+      <div class="step-icon step-todo">6</div>
+      <div class="step-text"><div class="step-name">完全自動運用スタート</div><div class="step-detail">cronで毎日自動投稿・データ収集・改善ループ</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="memo-section">
+  <div class="section-title">メモ</div>
+  <div class="memo-box">
+    <textarea id="memo" placeholder="気づいたこと、次にやること、アイデアなど自由に..." oninput="saveMemo()"></textarea>
+    <div class="memo-saved" id="memo-saved">保存しました</div>
+  </div>
+</div>
+
+<footer>
+  このダッシュボードと各ツールは同じフォルダに置いてください。
+</footer>
+
+<script>
+document.getElementById('today').textContent = new Date().toLocaleDateString('ja-JP', { year:'numeric', month:'long', day:'numeric', weekday:'short' });
+
+const memo = localStorage.getItem('dashboard_memo');
+if (memo) document.getElementById('memo').value = memo;
+
+let memoTimer;
+function saveMemo() {
+  clearTimeout(memoTimer);
+  memoTimer = setTimeout(() => {
+    localStorage.setItem('dashboard_memo', document.getElementById('memo').value);
+    const el = document.getElementById('memo-saved');
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 1500);
+  }, 600);
+}
+</script>
+</body>
+</html>

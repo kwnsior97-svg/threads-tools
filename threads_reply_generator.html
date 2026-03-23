@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads コメント返信ジェネレーター</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f9f9f7; color: #1a1a1a; padding: 1.5rem; max-width: 800px; margin: 0 auto; }
+h2 { font-size: 18px; font-weight: 500; margin-bottom: 4px; }
+.sub { font-size: 13px; color: #666; margin-bottom: 1.25rem; }
+.form-group { margin-bottom: 1rem; }
+label { font-size: 13px; color: #666; display: block; margin-bottom: 6px; }
+select, textarea, input { width: 100%; font-size: 14px; font-family: inherit; color: #1a1a1a; background: #fff; border: 0.5px solid #ccc; border-radius: 8px; padding: 8px 12px; }
+textarea { min-height: 80px; resize: vertical; line-height: 1.6; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.btn-generate { width: 100%; padding: 10px; font-size: 14px; font-weight: 500; background: #1a1a1a; color: #fff; border: none; border-radius: 8px; cursor: pointer; margin-top: 4px; }
+.btn-generate:hover { opacity: 0.85; }
+.btn-generate:disabled { opacity: 0.4; cursor: not-allowed; }
+.result-card { background: #fff; border: 0.5px solid #e0e0db; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 10px; margin-top: 1rem; }
+.result-label { font-size: 11px; color: #666; margin-bottom: 8px; font-weight: 500; }
+.result-text { font-size: 14px; line-height: 1.75; white-space: pre-wrap; margin-bottom: 10px; }
+.btn-copy { font-size: 12px; padding: 5px 14px; border-radius: 8px; border: 0.5px solid #ccc; background: transparent; cursor: pointer; }
+.btn-copy:hover { background: #f1efe8; }
+.btn-copy.copied { color: #0f6e56; border-color: #5dcaa5; }
+.loading { text-align: center; padding: 2rem; color: #666; font-size: 14px; }
+.history { margin-top: 1.5rem; border-top: 0.5px solid #e0e0db; padding-top: 1rem; }
+.history-title { font-size: 13px; font-weight: 500; color: #666; margin-bottom: 10px; }
+.history-item { font-size: 12px; color: #666; padding: 8px 12px; background: #f1efe8; border-radius: 8px; margin-bottom: 6px; cursor: pointer; line-height: 1.5; }
+.history-item:hover { background: #fff; border: 0.5px solid #ccc; }
+.history-item .hi-comment { color: #1a1a1a; font-weight: 500; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<h2>Threads コメント返信ジェネレーター</h2>
+<p class="sub">占い・スピリチュアルアカウント専用</p>
+
+<div class="row">
+  <div class="form-group">
+    <label>投稿ジャンル</label>
+    <select id="genre">
+      <option value="星座">星座</option>
+      <option value="タロット">タロット</option>
+      <option value="数秘術">数秘術</option>
+      <option value="スピリチュアル">スピリチュアル</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>返信トーン</label>
+    <select id="tone">
+      <option value="ミステリアス・温かい">ミステリアス・温かい</option>
+      <option value="共感・寄り添い">共感・寄り添い</option>
+      <option value="背中を押す">背中を押す</option>
+      <option value="短め・さらっと">短め・さらっと</option>
+    </select>
+  </div>
+</div>
+
+<div class="form-group">
+  <label>元の投稿内容（簡単に）</label>
+  <input type="text" id="original-post" placeholder="例：2026年春以降に流れが変わる星座3選">
+</div>
+
+<div class="form-group">
+  <label>届いたコメント</label>
+  <textarea id="comment" placeholder="例：さそり座です！"></textarea>
+</div>
+
+<button class="btn-generate" id="gen-btn" onclick="generate()">返信を生成する</button>
+
+<div id="results"></div>
+
+<div class="history" id="history-wrap" style="display:none">
+  <div class="history-title">返信履歴</div>
+  <div id="history-list"></div>
+</div>
+
+<script>
+let history = [];
+
+async function generate() {
+  const genre = document.getElementById('genre').value;
+  const tone = document.getElementById('tone').value;
+  const post = document.getElementById('original-post').value.trim();
+  const comment = document.getElementById('comment').value.trim();
+  if (!comment) { alert('コメントを入力してください'); return; }
+  const btn = document.getElementById('gen-btn');
+  btn.disabled = true; btn.textContent = '生成中...';
+  document.getElementById('results').innerHTML = '<div class="loading">返信を考えています...</div>';
+  const prompt = `あなたは占い・スピリチュアル系Threadsアカウントの運営者です。以下の条件で、フォロワーへの返信を3パターン生成してください。\n\n【アカウントのキャラクター】\n- ミステリアスだが温かみがある\n- 押しつけがましくない\n- 短すぎず長すぎない（1〜4文程度）\n- 絵文字は1〜2個まで\n\n【投稿ジャンル】${genre}\n【返信トーン】${tone}\n【元の投稿】${post || '（未入力）'}\n【届いたコメント】${comment}\n\n以下のJSON形式のみで返してください。他の文章は不要です：\n{"replies":["返信1","返信2","返信3"]}`;
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 1000, messages: [{ role: 'user', content: prompt }] })
+    });
+    const data = await res.json();
+    const text = data.content.map(i => i.text || '').join('');
+    const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+    renderResults(parsed.replies, comment, genre);
+    addHistory(comment, genre, parsed.replies[0]);
+  } catch(e) {
+    document.getElementById('results').innerHTML = '<div class="loading">エラーが発生しました。もう一度お試しください。</div>';
+  }
+  btn.disabled = false; btn.textContent = '返信を生成する';
+}
+
+function renderResults(replies, comment, genre) {
+  const labels = ['パターンA（おすすめ）', 'パターンB', 'パターンC'];
+  document.getElementById('results').innerHTML = replies.map((r, i) => `
+    <div class="result-card">
+      <div class="result-label">${labels[i]}</div>
+      <div class="result-text">${r}</div>
+      <button class="btn-copy" id="rc-${i}" onclick="copyReply(${i}, this)">コピー</button>
+    </div>`).join('');
+  window._replies = replies;
+}
+
+function copyReply(i, btn) {
+  navigator.clipboard.writeText(window._replies[i]).then(() => {
+    btn.textContent = 'コピーしました'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'コピー'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+function addHistory(comment, genre, reply) {
+  history.unshift({ comment, genre, reply, time: new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'}) });
+  if (history.length > 10) history.pop();
+  document.getElementById('history-wrap').style.display = 'block';
+  document.getElementById('history-list').innerHTML = history.map((h, i) => `
+    <div class="history-item">
+      <div class="hi-comment">${h.comment}</div>
+      <div>${h.genre} · ${h.time}</div>
+    </div>`).join('');
+}
+</script>
+</body>
+</html>
